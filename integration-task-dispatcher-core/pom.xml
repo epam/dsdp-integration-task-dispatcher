@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.epam.digital.data.platform</groupId>
+    <artifactId>integration-task-dispatcher</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>integration-task-dispatcher-core</artifactId>
+  <packaging>jar</packaging>
+
+  <description>
+    ONE generic dispatcher (TaskRouteDispatcher) that resolves a Camunda topic to an
+    outbound route name via config (ConfiguredTaskRouteProvider) and calls
+    OutboundRouteInvoker directly -- no Camel, no route engine, no CamelContext owned by
+    this module, matching the reference implementation's real worker base class
+    pattern (plain Java straight to the outbound call). TaskRouteDispatcher extends the
+    same AbstractExternalTaskHandler base class that worker base class does
+    (camunda-external-task-worker-starter) and writes every route outcome into
+    ApplicationContextService, the same "external application context"
+    ResponseStorageService writes the deployment's HTTP response bodies/headers into -- bpms
+    integration parity, not just the outbound-call shape. The outbound call
+    goes through integration-outbound-gateway's OutboundRouteInvoker
+    (RemoteOutboundRouteInvoker, this module's own default) -- this module is the one with
+    a legitimate dependency on outbound-gateway, per the "outbound-gateway knows about UI
+    and dispatcher only" rule. Subscribes to a configured topic list against the raw
+    Camunda external-task client (see TaskRouteDispatcherRunner) -- resolving the
+    annotation-binding limitation rather than building on top of it unverified; that
+    limitation is specifically about the @ExternalTaskSubscription annotation's
+    one-topic-per-class binding, not about using the starter's handler base class, which
+    this module does use.
+  </description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.epam.digital.data.platform</groupId>
+      <artifactId>integration-task-dispatcher-api</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.epam.digital.data.platform</groupId>
+      <artifactId>integration-outbound-gateway-api</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.epam.digital.data.platform</groupId>
+      <artifactId>integration-outbound-gateway-client</artifactId>
+    </dependency>
+    <!-- Apache HttpClient5 transport for the Feign client this module consumes, matching
+         the reference implementation's own Feign setup rather than the vanilla
+         java.net.HttpURLConnection-based default transport. -->
+    <dependency>
+      <groupId>io.github.openfeign</groupId>
+      <artifactId>feign-hc5</artifactId>
+    </dependency>
+    <!-- Deliberately NO dependency on integration-inbound-gateway-api - an earlier revision
+         of this module had one (to write the correlation record via ExternalContextStore);
+         that write moved to integration-outbound-gateway instead, since that module is the
+         one with direct access to the BSP response providerApplicationId is extracted from.
+         This module just forwards applicationId/systemId/fileIds as plain data via ctx. -->
+    <!-- No direct org.camunda.bpm:camunda-external-task-client dependency: the starter brings the
+         platform's fork (ddm-bpm-external-task-client, same packages). Having the upstream 7.21.0
+         jar next to it shadows the fork and the starter then fails at startup with a
+         NoSuchMethodError in CacheableJacksonJsonDataFormat. -->
+    <!-- TaskRouteDispatcher's base class (AbstractExternalTaskHandler): same one
+         AbstractDigitalBridgeWorker extends, plus, transitively, ApplicationContextService,
+         the "external application context" this module now writes route outcomes to,
+         matching ResponseStorageService's job. -->
+    <dependency>
+      <groupId>com.epam.digital.data.platform</groupId>
+      <artifactId>camunda-external-task-worker-starter</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-autoconfigure</artifactId>
+    </dependency>
+    <!-- Optional in camunda-external-task-worker-starter; needed for the RabbitMQ task transport
+         (external-task.rabbitmq.enabled), the same one the reference implementation uses. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-amqp</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.rabbitmq</groupId>
+      <artifactId>amqp-client</artifactId>
+    </dependency>
+    <!-- Tracer / metrics beans the starter's tracing client needs; same as the reference implementation. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-opentelemetry</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.micrometer</groupId>
+      <artifactId>micrometer-registry-prometheus</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.projectlombok</groupId>
+      <artifactId>lombok</artifactId>
+      <optional>true</optional>
+    </dependency>
+    <!-- Same ddm-starter-* set the reference implementation itself depends on. Security
+         defaults to platform.security.enabled=false (see integration-task-dispatcher-app's
+         application.yaml) since this module has no real Keycloak-backed TokenProvider
+         wired in. -->
+    <dependency>
+      <groupId>com.epam.digital.data.platform</groupId>
+      <artifactId>ddm-starter-audit</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.epam.digital.data.platform</groupId>
+      <artifactId>ddm-starter-logger</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.epam.digital.data.platform</groupId>
+      <artifactId>ddm-starter-actuator</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.epam.digital.data.platform</groupId>
+      <artifactId>ddm-starter-security</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.epam.digital.data.platform</groupId>
+      <artifactId>ddm-starter-error-handler</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

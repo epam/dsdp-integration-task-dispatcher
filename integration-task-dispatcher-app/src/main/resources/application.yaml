@@ -1,0 +1,60 @@
+server:
+  port: 8082
+
+camunda:
+  bpm:
+    client:
+      base-url: ${CAMUNDA_REST_URL:http://localhost:8080/engine-rest}
+      lock-duration: 30000
+
+# config-driven topic list -- adding a topic is a values.yaml change, not a new Java class.
+# Supply deployment-specific topics and their matching routes through Helm values.
+#
+# task-routes maps each topic to the integration-outbound-gateway route name it should
+# invoke via OutboundRouteInvoker.invoke(routeName, ctx) -- plain config, no Camel route
+# content. The dispatcher calls the outbound gateway directly.
+integration-task-dispatcher:
+  topics: demo-task-topic
+  task-routes:
+    demo-task-topic: demo-submit
+
+# integration-outbound-gateway is a separate deployable -- RemoteOutboundRouteInvoker
+# reaches it over HTTP at this base URL. No config for, or dependency on,
+# integration-inbound-gateway at all -- this module has no relationship to it.
+outbound-gateway:
+  base-url: ${OUTBOUND_GATEWAY_BASE_URL:http://localhost:8080}
+
+# The external context service owns MongoDB access.
+storage:
+  application-context:
+    type: external
+  externalContext:
+    service:
+      base-url: ${APPLICATION_EXTERNAL_CONTEXT_SERVICE_BASE_URL:http://localhost:8083}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  health:
+    kafka:
+      enabled: false
+
+# ddm-starter-security's default PlatformSecurityAutoConfiguration (matchIfMissing=true)
+# needs a real Keycloak-backed TokenProvider, which this PoC never wires up. Disabling
+# here falls back to PermitAllSecurityAutoConfiguration so the starter's other beans
+# (audit/logger/actuator/error-handler) still load without crashing on a missing
+# TokenProvider bean.
+platform:
+  security:
+    enabled: false
+
+# CacheableJacksonJsonDataFormat needs a CacheManager with this cache, and the
+# external application context needs storage.application-context.type=external (below).
+spring:
+  cache:
+    type: caffeine
+    cache-names: classForNameCache
+    caffeine:
+      spec: maximumSize=2000,expireAfterWrite=60m

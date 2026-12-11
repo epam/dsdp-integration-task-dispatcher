@@ -1,0 +1,15 @@
+apiVersion: v2
+name: integration-task-dispatcher
+description: >
+  Dispatches Camunda external tasks to configured outbound routes and stores
+  response data through the application context service.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/epam/dsdp-integration-task-dispatcher
+sources:
+  - https://github.com/epam/dsdp-integration-task-dispatcher
+maintainers:
+  - name: DEV Team
+keywords:
+  - Java

@@ -1,0 +1,93 @@
+replicaCount: 1
+
+clusterName: ""
+
+image:
+  repository: integration-task-dispatcher
+  tag: "0.1.0"
+  pullSecrets: []
+
+config:
+  server:
+    port: 8082
+  camundaRestUrl: "http://bpms:8080/api"
+  camunda:
+    # Task lock time in ms. The reference implementation runs with 300000: a task is locked while the
+    # outbound call is in flight, so it must outlive the slowest call or the engine redelivers it.
+    lockDuration: 30000
+    # Date format of Camunda variables (the reference implementation: yyyy-MM-dd'T'HH:mm:ss.SSS'Z').
+    dateFormat: ""
+  # integration-outbound-gateway "knows about requests from UI and from dispatcher only" --
+  # this module is the dispatcher, so it reaches it directly. No config for
+  # integration-inbound-gateway here at all; this module has no relationship to it.
+  outboundGatewayBaseUrl: "http://integration-outbound-gateway:8080"
+  # The dispatcher stores response data through the external context service.
+  applicationExternalContextServiceBaseUrl: "http://application-external-context:8080/v1alpha/applications"
+  # List the Camunda topics to subscribe to, separated by commas.
+  topics: "demo-task-topic"
+  # Outbound route that handles each topic: topic -> route name (a route of
+  # integration-outbound-gateway). Every subscribed topic needs an entry.
+  taskRoutes: {}
+  # Kafka audit events (ddm-starter-audit); rendered only when kafka.bootstrapServers is set.
+  audit:
+    kafka:
+      schemaRegistryUrl: ""
+  # RabbitMQ task transport, same mechanism as the reference implementation: the engine publishes
+  # tasks to the exchange, one queue "<exchangeName>.<topic>-queue" per topic in config.topics
+  # is consumed. Replaces REST polling (camunda.bpm.client.disable-auto-fetching).
+  rabbitmq:
+    enabled: false
+    secretName: rabbitmq-credentials
+    virtualHost: /
+    ssl:
+      enabled: true
+    exchangeName: ""
+    concurrentConsumers: 1
+    maxConcurrentConsumers: 5
+    prefetchCount: 1
+    retryMaxAttempts: 3
+    retryInitialIntervalMs: 1000
+    retryMultiplier: 2.0
+    retryMaxIntervalMs: 30000
+    consecutiveActiveTrigger: 10
+    startConsumerMinIntervalMs: 10000
+    stopConsumerMinIntervalMs: 60000
+    consecutiveIdleTrigger: 10
+
+# System-user Keycloak client: its token goes to the Camunda REST API and to
+# integration-outbound-gateway (X-Access-Token), and is required by the external application
+# context. Nothing below is rendered while url is empty, and the app cannot start without it.
+keycloak:
+  url: ""
+  systemUser:
+    realm: ""
+    clientId: ""
+    secretName: ""
+    secretKey: clientSecret
+
+kafka:
+  bootstrapServers: ""
+  secretName: kafka-tls-pem
+  schemaRegistrySecretName: kafka-schema-registry-tls
+  ssl:
+    enabled: true
+
+service:
+  type: ClusterIP
+  port: 8082
+
+serviceAccount:
+  create: false
+  automount: true
+  annotations: {}
+  name: ""
+
+autoscaling:
+  enabled: false
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 512Mi

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.epam.digital.data.platform</groupId>
+    <artifactId>integration-task-dispatcher</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>integration-task-dispatcher-app</artifactId>
+  <packaging>jar</packaging>
+
+  <description>
+    Runnable dispatcher app, OSS/Global installation. This app depends ONLY on its own
+    -api/-core -- it has no dependency on, or relationship to, integration-inbound-gateway
+    at all (that module has no reason to know about Camunda tasks). It owns no Camel
+    engine; it resolves each topic to an outbound route name via config and calls
+    integration-outbound-gateway over HTTP via -core's RemoteOutboundRouteInvoker default.
+  </description>
+
+  <properties>
+    <main.class>com.epam.digital.data.platform.taskdispatcher.app.IntegrationTaskDispatcherApplication</main.class>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.epam.digital.data.platform</groupId>
+      <artifactId>integration-task-dispatcher-core</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-actuator</artifactId>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <finalName>integration-task-dispatcher-app</finalName>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <configuration>
+          <mainClass>${main.class}</mainClass>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

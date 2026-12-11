@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: "{{ include "integration-task-dispatcher.fullname" . }}-test-connection"
+  labels:
+    {{- include "integration-task-dispatcher.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test-success
+spec:
+  containers:
+    - name: wget
+      image: busybox
+      command: ['wget']
+      args: ['{{ include "integration-task-dispatcher.fullname" . }}:{{ .Values.service.port }}']
+  restartPolicy: Never

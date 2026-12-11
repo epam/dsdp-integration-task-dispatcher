@@ -1,0 +1,119 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "integration-task-dispatcher.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    # Adding a topic is now a `helm upgrade --set config.topics=...` away -- no image
+    # rebuild, no new Java class.
+    configmap.reloader.stakater.com/reload: "{{ include "integration-task-dispatcher.fullname" . }}"
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ include "integration-task-dispatcher.fullname" . }}
+  template:
+    metadata:
+      labels:
+        app: {{ include "integration-task-dispatcher.fullname" . }}
+        {{- include "integration-task-dispatcher.selectorLabels" . | nindent 8 }}
+    spec:
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: integration-task-dispatcher
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          ports:
+            - name: http
+              containerPort: {{ .Values.config.server.port }}
+              protocol: TCP
+          env:
+            - name: SPRING_CONFIG_ADDITIONAL_LOCATION
+              value: file:/app/config/application.yaml
+            {{- if .Values.keycloak.url }}
+            - name: KEYCLOAK_SYSTEM_USER_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.keycloak.systemUser.secretName }}
+                  key: {{ .Values.keycloak.systemUser.secretKey }}
+            {{- end }}
+            {{- if .Values.kafka.bootstrapServers }}
+            - name: KAFKA_USER_KEYSTORE_CERTIFICATE
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.kafka.secretName }}
+                  key: user.crt
+            - name: KAFKA_USER_KEYSTORE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.kafka.secretName }}
+                  key: user.key
+            - name: KAFKA_CLUSTER_TRUSTSTORE
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.kafka.secretName }}
+                  key: ca.crt
+            - name: SCHEMA_REGISTRY_KEYSTORE_CERTIFICATE
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.kafka.schemaRegistrySecretName }}
+                  key: user.crt
+            - name: SCHEMA_REGISTRY_KEYSTORE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.kafka.schemaRegistrySecretName }}
+                  key: user.key
+            - name: SCHEMA_REGISTRY_CLUSTER_TRUSTSTORE
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.kafka.schemaRegistrySecretName }}
+                  key: ca.crt
+            {{- end }}
+            {{- if .Values.config.rabbitmq.enabled }}
+            - name: RABBITMQ_ADDRESS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.config.rabbitmq.secretName }}
+                  key: address_port
+            - name: RABBITMQ_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.config.rabbitmq.secretName }}
+                  key: username
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.config.rabbitmq.secretName }}
+                  key: password
+            {{- if .Values.config.rabbitmq.ssl.enabled }}
+            - name: RABBITMQ_CA_CERT
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.config.rabbitmq.secretName }}
+                  key: cacert
+            - name: RABBITMQ_CERT
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.config.rabbitmq.secretName }}
+                  key: cert
+            - name: RABBITMQ_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.config.rabbitmq.secretName }}
+                  key: key
+            {{- end }}
+            {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+              readOnly: true
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "integration-task-dispatcher.fullname" . }}

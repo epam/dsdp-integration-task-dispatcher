@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Register topic subscriptions at runtime so a single handler can process the configured list.
+  spring-boot.version/spring-cloud.version are kept identical to
+  integration-outbound-gateway/pom.xml's own values (Spring Boot 4.1.2, Spring Cloud
+  2025.1.4) and, like that pom, declare spring-boot-starter-parent as the
+  actual Maven <parent> rather than just importing spring-boot-dependencies as a bare BOM -
+  this module depends on integration-outbound-gateway-client (a Feign client), and without
+  a matching parent/BOM Maven's nearest-wins dependency mediation would pin every
+  org.springframework.boot/org.springframework artifact to whatever THIS pom's own
+  dependencyManagement says, silently downgrading them away from the versions
+  integration-outbound-gateway-client was actually built and tested against. Confirmed via
+  `mvn dependency:tree` before this fix: spring-boot-http-converter resolved to 4.1.1 here
+  vs 4.1.2 upstream.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>4.1.2</version>
+    <relativePath/>
+  </parent>
+
+  <groupId>com.epam.digital.data.platform</groupId>
+  <artifactId>integration-task-dispatcher</artifactId>
+  <version>1.0.0-SNAPSHOT</version>
+  <packaging>pom</packaging>
+
+  <name>integration-task-dispatcher</name>
+  <description>
+    Polls Camunda for external tasks and dispatches each one, generically, to the correct
+    outbound route name (TaskRouteProvider/ConfiguredTaskRouteProvider), calling
+    OutboundRouteInvoker directly -- no Camel, no route engine of its own, not
+    integration-inbound-gateway either. One handler, config-driven topic list, instead of
+    one bespoke Java class per Camunda topic.
+  </description>
+
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <java.version>21</java.version>
+    <camunda-client.version>7.21.0</camunda-client.version>
+    <camunda-external-task-worker-starter.version>1.0.0-SNAPSHOT</camunda-external-task-worker-starter.version>
+    <spring-cloud.version>2025.1.4</spring-cloud.version>
+    <ddm-starter-audit.version>1.0.0-SNAPSHOT</ddm-starter-audit.version>
+    <ddm-starter-logger.version>1.0.0-SNAPSHOT</ddm-starter-logger.version>
+    <ddm-starter-actuator.version>1.0.0-SNAPSHOT</ddm-starter-actuator.version>
+    <ddm-starter-security.version>1.0.0-SNAPSHOT</ddm-starter-security.version>
+    <ddm-starter-error-handler.version>1.0.0-SNAPSHOT</ddm-starter-error-handler.version>
+    <integration-outbound-gateway.version>1.0.0-SNAPSHOT</integration-outbound-gateway.version>
+
+    <!-- Explicit dependency versions: unmanaged libraries or newer security fixes. -->
+    <amqp-client.version>5.34.0</amqp-client.version>
+  </properties>
+
+  <modules>
+    <module>integration-task-dispatcher-api</module>
+    <module>integration-task-dispatcher-core</module>
+    <module>integration-task-dispatcher-app</module>
+  </modules>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.springframework.cloud</groupId>
+        <artifactId>spring-cloud-dependencies</artifactId>
+        <version>${spring-cloud.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+
+      <dependency>
+        <groupId>com.epam.digital.data.platform</groupId>
+        <artifactId>integration-task-dispatcher-api</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.epam.digital.data.platform</groupId>
+        <artifactId>integration-task-dispatcher-core</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <!-- integration-outbound-gateway "knows about requests from UI and from dispatcher
+           only" - integration-task-dispatcher is the dispatcher, so -core depends on the
+           lightweight -api (OutboundRouteInvoker's interface) and the Feign-backed
+           integration-outbound-gateway-client (RemoteOutboundRouteInvoker's default).
+
+           This module's OWN -client (an "administrative client contract" with zero
+           implementation and zero consumer anywhere in this reactor, not even -app) was
+           removed entirely rather than fixed up, since there was nothing to align it
+           with. -->
+      <dependency>
+        <groupId>com.epam.digital.data.platform</groupId>
+        <artifactId>integration-outbound-gateway-api</artifactId>
+        <version>${integration-outbound-gateway.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.epam.digital.data.platform</groupId>
+        <artifactId>integration-outbound-gateway-client</artifactId>
+        <version>${integration-outbound-gateway.version}</version>
+      </dependency>
+      <!-- Deliberately NO integration-inbound-gateway-api dependency - see
+           integration-task-dispatcher-core/pom.xml's comment. -->
+
+      <!-- Gives TaskRouteDispatcher the exact same base class the standard
+           worker base class extends (AbstractExternalTaskHandler): distributed
+           tracing, ExternalTaskHolder context, standardized BPMN-error/retry handling, and
+           (transitively, via ddm-form-data-storage-application-external-context)
+           ApplicationContextService, the "external application context"
+           ResponseStorageService writes to today. This is independent of the raw
+           camunda-external-task-client dependency below: that one is about topic
+           subscription (TaskRouteDispatcherRunner subscribes manually, bypassing
+           @ExternalTaskSubscription's one-topic-per-class limit), this one is about
+           the handler base class. -->
+      <dependency>
+        <groupId>com.epam.digital.data.platform</groupId>
+        <artifactId>camunda-external-task-worker-starter</artifactId>
+        <version>${camunda-external-task-worker-starter.version}</version>
+      </dependency>
+
+      <!-- Same ddm-starter-* set, same versions, the reference implementation itself uses. -->
+      <dependency>
+        <groupId>com.epam.digital.data.platform</groupId>
+        <artifactId>ddm-starter-audit</artifactId>
+        <version>${ddm-starter-audit.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.epam.digital.data.platform</groupId>
+        <artifactId>ddm-starter-logger</artifactId>
+        <version>${ddm-starter-logger.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.epam.digital.data.platform</groupId>
+        <artifactId>ddm-starter-actuator</artifactId>
+        <version>${ddm-starter-actuator.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.epam.digital.data.platform</groupId>
+        <artifactId>ddm-starter-security</artifactId>
+        <version>${ddm-starter-security.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.epam.digital.data.platform</groupId>
+        <artifactId>ddm-starter-error-handler</artifactId>
+        <version>${ddm-starter-error-handler.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.rabbitmq</groupId>
+        <artifactId>amqp-client</artifactId>
+        <version>${amqp-client.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.projectlombok</groupId>
+      <artifactId>lombok</artifactId>
+      <optional>true</optional>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.jacoco</groupId>
+        <artifactId>jacoco-maven-plugin</artifactId>
+        <version>0.8.15</version>
+        <executions>
+          <execution>
+            <id>prepare-agent</id>
+            <goals>
+              <goal>prepare-agent</goal>
+            </goals>
+          </execution>
+          <execution>
+            <id>report</id>
+            <phase>test</phase>
+            <goals>
+              <goal>report</goal>
+            </goals>
+          </execution>
+          <execution>
+            <id>jacoco-check</id>
+            <goals>
+              <goal>check</goal>
+            </goals>
+          </execution>
+        </executions>
+        <configuration>
+          <rules>
+            <rule>
+              <element>BUNDLE</element>
+              <limits>
+                <limit>
+                  <counter>LINE</counter>
+                  <value>COVEREDRATIO</value>
+                  <minimum>0.80</minimum>
+                </limit>
+              </limits>
+            </rule>
+          </rules>
+          <excludes>
+            <exclude>**/*Application.class</exclude>
+          </excludes>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

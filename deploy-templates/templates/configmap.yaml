@@ -1,0 +1,109 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "integration-task-dispatcher.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+data:
+  application.yaml: |-
+    server:
+      port: {{ .Values.config.server.port }}
+    camunda:
+      bpm:
+        client:
+          base-url: {{ .Values.config.camundaRestUrl | quote }}
+          lock-duration: {{ .Values.config.camunda.lockDuration }}
+          {{- with .Values.config.camunda.dateFormat }}
+          date-format: {{ . | quote }}
+          {{- end }}
+          {{- if .Values.config.rabbitmq.enabled }}
+          disable-auto-fetching: true
+          {{- end }}
+    integration-task-dispatcher:
+      topics: {{ .Values.config.topics | quote }}
+      {{- with .Values.config.taskRoutes }}
+      task-routes:
+        {{- range $topic, $route := . }}
+        {{ $topic }}: {{ $route | quote }}
+        {{- end }}
+      {{- end }}
+    outbound-gateway:
+      base-url: {{ .Values.config.outboundGatewayBaseUrl | quote }}
+    storage:
+      externalContext:
+        service:
+          base-url: {{ .Values.config.applicationExternalContextServiceBaseUrl | quote }}
+    {{- if .Values.keycloak.url }}
+    external-task-client:
+      enabled: true
+    keycloak:
+      url: {{ .Values.keycloak.url }}
+      system-user:
+        realm: {{ .Values.keycloak.systemUser.realm }}
+        client-id: {{ .Values.keycloak.systemUser.clientId }}
+        client-secret: ${KEYCLOAK_SYSTEM_USER_CLIENT_SECRET}
+    {{- end }}
+    {{- if .Values.kafka.bootstrapServers }}
+    audit:
+      kafka:
+        bootstrap: {{ .Values.kafka.bootstrapServers }}
+        topic: {{ .Values.clusterName }}-{{ .Release.Namespace }}-audit-events
+        schema-registry:
+          url: {{ .Values.config.audit.kafka.schemaRegistryUrl }}
+          ssl:
+            enabled: {{ .Values.kafka.ssl.enabled }}
+            keystore-certificate: ${SCHEMA_REGISTRY_KEYSTORE_CERTIFICATE}
+            keystore-key: ${SCHEMA_REGISTRY_KEYSTORE_KEY}
+            truststore-certificate: ${SCHEMA_REGISTRY_CLUSTER_TRUSTSTORE}
+        ssl:
+          enabled: {{ .Values.kafka.ssl.enabled }}
+          keystore-certificate: ${KAFKA_USER_KEYSTORE_CERTIFICATE}
+          keystore-key: ${KAFKA_USER_KEYSTORE_KEY}
+          truststore-certificate: ${KAFKA_CLUSTER_TRUSTSTORE}
+    {{- end }}
+    {{- if .Values.config.rabbitmq.enabled }}
+    spring:
+      {{- if .Values.config.rabbitmq.ssl.enabled }}
+      ssl:
+        bundle:
+          pem:
+            rabbitmq:
+              keystore:
+                certificate: ${RABBITMQ_CERT}
+                private-key: ${RABBITMQ_KEY}
+              truststore:
+                certificate: ${RABBITMQ_CA_CERT}
+      {{- end }}
+      rabbitmq:
+        addresses: ${RABBITMQ_ADDRESS}
+        username: ${RABBITMQ_USERNAME}
+        password: ${RABBITMQ_PASSWORD}
+        virtual-host: {{ .Values.config.rabbitmq.virtualHost }}
+        {{- if .Values.config.rabbitmq.ssl.enabled }}
+        ssl:
+          enabled: true
+          bundle: rabbitmq
+        {{- end }}
+    external-task:
+      rabbitmq:
+        enabled: true
+        concurrent-consumers: {{ .Values.config.rabbitmq.concurrentConsumers }}
+        max-concurrent-consumers: {{ .Values.config.rabbitmq.maxConcurrentConsumers }}
+        prefetch-count: {{ .Values.config.rabbitmq.prefetchCount }}
+        retry-max-attempts: {{ .Values.config.rabbitmq.retryMaxAttempts }}
+        retry-initial-interval-ms: {{ .Values.config.rabbitmq.retryInitialIntervalMs }}
+        retry-multiplier: {{ .Values.config.rabbitmq.retryMultiplier }}
+        retry-max-interval-ms: {{ .Values.config.rabbitmq.retryMaxIntervalMs }}
+        exchange-name: {{ .Values.config.rabbitmq.exchangeName }}
+        consecutive-active-trigger: {{ .Values.config.rabbitmq.consecutiveActiveTrigger }}
+        start-consumer-min-interval-ms: {{ .Values.config.rabbitmq.startConsumerMinIntervalMs }}
+        stop-consumer-min-interval-ms: {{ .Values.config.rabbitmq.stopConsumerMinIntervalMs }}
+        consecutive-idle-trigger: {{ .Values.config.rabbitmq.consecutiveIdleTrigger }}
+        topics:
+          {{- range $topic := splitList "," .Values.config.topics }}
+          {{- $name := trim $topic }}
+          - topic-name: {{ $name }}
+            queue-name: {{ $.Values.config.rabbitmq.exchangeName }}.{{ $name }}-queue
+            exchange-name: {{ $.Values.config.rabbitmq.exchangeName }}
+            routing-key: {{ $name }}
+          {{- end }}
+    {{- end }}
